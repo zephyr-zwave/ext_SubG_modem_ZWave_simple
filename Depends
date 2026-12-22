@@ -1,0 +1,4 @@
+ext_SubG_modem_ZWave_simple: libUtilv1 \
+ libRandv2 \
+ ext_SubG_phy_v1 \
+ ext_SubG_libPhyComv1

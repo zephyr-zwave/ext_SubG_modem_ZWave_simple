@@ -5,7 +5,7 @@
  */
 /**
  * @file
- * @brief Simple model of a Z-Wave (ITU-T G.9959) modem (derived from ext_2G4_modem_BLE_simple).
+ * @brief Simple model of a Z-Wave (ITU-T G.9959) and Z-Wave Long Range modem (derived from ext_2G4_modem_BLE_simple).
  *
  * See docs/README.md for the model. The functions are described in the phy's modem_if.h.
  */
@@ -36,6 +36,10 @@
 #define OUT_OF_BAND_REJECTION -55.0
 /** Bits of preamble which must be right to detect it. */
 #define DETECT_BITS 4
+/** Symbols of LR1, each of which is 4 bits. */
+#define LR_SYMBOLS 16
+/** Bits per symbol of LR1. */
+#define LR_BITS_PER_SYMBOL 4
 
 /** What the model knows about a modulation. */
 typedef struct {
@@ -59,13 +63,15 @@ typedef struct {
  * @brief Properties of a modulation.
  *
  * The bandwidth is that of Carson's rule: separation of the two frequencies (G.9959 Table 7-4)
- * plus symbol rate (Table 7-2; R1 has 2 symbols per bit due to its Manchester coding).
+ * plus symbol rate (Table 7-2; R1 has 2 symbols per bit due to its Manchester coding). That of
+ * LR1 is its chip rate (5009 clause 5.2).
  */
 static const modulation_t *get_modulation(pSubG_modulation_t modulation) {
   static const modulation_t CW = {1, 1};
   static const modulation_t R1 = {40000 + 2 * 9600, 9600};
   static const modulation_t R2 = {40000 + 40000, 40000};
   static const modulation_t R3 = {58000 + 100000, 100000};
+  static const modulation_t LR1 = {800000, 100000};
 
   switch (modulation) {
     case PSUBG_MOD_CWTONE:
@@ -76,6 +82,8 @@ static const modulation_t *get_modulation(pSubG_modulation_t modulation) {
       return &R2;
     case PSUBG_MOD_ZWAVE_R3:
       return &R3;
+    case PSUBG_MOD_ZWAVE_LR1:
+      return &LR1;
     default:
       bs_trace_error_time_line("modem: (ZWave_simple) unknown modulation 0x%x\n", modulation);
       return NULL;
@@ -131,6 +139,24 @@ void modem_analog_rx(void *this, pSubG_radioparams_t *rx_radioparams, double *Ou
   *Output_RSSI_power_level = to_dB(signal + noise);
 }
 
+/**
+ * @brief Bit error probability of noncoherent detection of orthogonal symbols, for a given Eb/N0.
+ *
+ * The spreading sequences of DSSS O-QPSK are taken to be orthogonal, as in IEEE 802.15.4 annex E.
+ */
+static double ber_orthogonal(double EbN0) {
+  double EsN0 = EbN0 * LR_BITS_PER_SYMBOL;
+  double choose = LR_SYMBOLS;
+  double sum = 0;
+
+  for (int k = 2; k <= LR_SYMBOLS; k++) {
+    choose = choose * (LR_SYMBOLS - k + 1) / k;
+    sum += ((k % 2) ? -choose : choose) * exp(EsN0 * (1.0 / k - 1));
+  }
+  /* A wrong symbol has half of its bits wrong, but for the one which is right */
+  return sum / LR_SYMBOLS * (LR_SYMBOLS / 2) / (LR_SYMBOLS - 1);
+}
+
 /** @brief Bit error probability, for a SNR at the output of the analog part, in dB. */
 static double get_ber(const modem_status_t *m, pSubG_radioparams_t *params, double SNR) {
   const modulation_t *mod = get_modulation(params->modulation);
@@ -138,6 +164,9 @@ static double get_ber(const modem_status_t *m, pSubG_radioparams_t *params, doub
                  + from_dB(m->args.NFloor_dig);
   double EbN0 = mod->bandwidth / mod->bit_rate / noise;
 
+  if (params->modulation == PSUBG_MOD_ZWAVE_LR1) {
+    return ber_orthogonal(EbN0);
+  }
   /* Noncoherent detection of orthogonal FSK. */
   return exp(-EbN0 / 2) / 2;
 }

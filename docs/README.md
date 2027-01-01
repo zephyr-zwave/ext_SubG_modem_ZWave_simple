@@ -1,7 +1,7 @@
 # ext_SubG_modem_ZWave_simple
 
 A simple Z-Wave (ITU-T G.9959) modem performance model for
-[ext_SubG_phy_v1](https://github.com/Yagoor/ext_SubG_phy_v1). It receives the modulations of the
+[ext_SubG_phy_v1](https://github.com/zephyr-zwave/ext_SubG_phy_v1). It receives the modulations of the
 data rates R1 (9.6 kbit/s FSK, Manchester coded), R2 (40 kbit/s FSK) and R3 (100 kbit/s GFSK), and that of Z-Wave
 Long Range (LR1, 100 kbit/s DSSS O-QPSK).
 
